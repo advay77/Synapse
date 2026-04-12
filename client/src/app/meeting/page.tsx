@@ -56,7 +56,7 @@ export default function MeetingPage() {
 
   return (
     <main className="h-screen bg-[#0a0a0a] overflow-hidden flex flex-col font-sans text-zinc-300">
-      {/* Top Navbar: Clean & Precise */}
+     
       <nav className="h-14 md:h-16 flex items-center justify-between px-4 md:px-6 border-b border-white/5 bg-[#0a0a0a]">
         <div className="flex items-center gap-2 md:gap-3">
           <div className="w-8 h-8 md:w-9 md:h-9 rounded-lg md:rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-white shadow-lg shadow-indigo-600/20">S</div>
