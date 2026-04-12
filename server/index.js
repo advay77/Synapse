@@ -11,18 +11,15 @@ const cors = require('cors');
 const app = express();
 const server = http.createServer(app);
 
-const ALLOWED_ORIGIN = process.env.CLIENT_URL || 'http://localhost:3000';
+const ALLOWED_ORIGIN = process.env.CLIENT_URL ? process.env.CLIENT_URL.split(',') : ['http://localhost:3000', 'http://127.0.0.1:3000'];
 
 app.use(cors({ origin: ALLOWED_ORIGIN, credentials: true }));
-app.use(express.json({ limit: '50kb' })); // Limit payload size
-
-// Health check — required by Render to detect the service is alive fast
+app.use(express.json({ limit: '50kb' })); 
 app.get('/health', (_req, res) => res.status(200).send('OK'));
 
 // ─── Socket.io Setup ──────────────────────────────────────────────────────
 const io = new Server(server, {
   cors: { origin: ALLOWED_ORIGIN, methods: ['GET', 'POST'], credentials: true },
-  transports: ['websocket', 'polling'], // websocket first = faster handshake
   pingTimeout: 20000,
   pingInterval: 10000,
   upgradeTimeout: 5000,
