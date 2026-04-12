@@ -159,7 +159,6 @@ export function useMeeting(roomId: string, username: string, isAiMuted: boolean 
 
         const serverUrl = process.env.NEXT_PUBLIC_SERVER_URL || "http://127.0.0.1:3001";
         const socket = io(serverUrl, {
-          transports: ["websocket", "polling"],
           withCredentials: true
         });
         socketRef.current = socket;
