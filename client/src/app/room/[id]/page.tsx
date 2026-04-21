@@ -268,7 +268,7 @@ function VideoCard({ name, stream, isMe, isMicOn = true, isCamOn = true }: Video
     if (videoRef.current && stream) {
       videoRef.current.srcObject = stream;
     }
-  }, [stream]);
+  }, [stream, isCamOn]);
 
   return (
     <div className="relative group rounded-3xl overflow-hidden bg-zinc-900 border border-white/5 shadow-2xl aspect-video transition-all hover:border-indigo-500/30">
