@@ -12,7 +12,8 @@ import { useMeeting } from "@/hooks/useMeeting";
 import { cn } from "@/lib/utils"; // Assume utility for tailwind classes
 
 export default function MeetingRoom() {
-  const { id: roomId } = useParams<{ id: string }>();
+  const params = useParams();
+  const roomId = params?.id as string;
   const router = useRouter();
   const [username, setUsername] = useState("");
   const [message, setMessage] = useState("");
@@ -24,20 +25,25 @@ export default function MeetingRoom() {
       router.push("/");
       return;
     }
-    setUsername(JSON.parse(user).username);
+    const parsed = JSON.parse(user);
+    if (parsed.username) setUsername(parsed.username);
   }, [router]);
 
   const { 
     participants, 
     messages, 
-    aiStatus, 
-    isMicOn, 
-    isCamOn, 
+    aiStatus,
+    isMicOn,
+    isCamOn,
+    isListening,
+    isAwaitingQuery,
+    isAutoPilot,
     streams, 
     toggleMic, 
     toggleCam, 
+    toggleAutoPilot,
     askAi 
-  } = useMeeting(roomId, username);
+  } = useMeeting(roomId || "", username);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -94,7 +100,12 @@ export default function MeetingRoom() {
             ))}
 
             {/* AI Co-Pilot Card */}
-            <AICard status={aiStatus} />
+            <AICard 
+              status={aiStatus} 
+              isListening={isListening} 
+              isAwaitingQuery={isAwaitingQuery} 
+              isAutoPilot={isAutoPilot}
+            />
           </div>
         </div>
 
@@ -175,7 +186,7 @@ export default function MeetingRoom() {
               <input 
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                onKeyPress={(e) => e.key === 'Enter' && (askAi(message), setMessage(""))}
+                onKeyDown={(e) => e.key === 'Enter' && (askAi(message), setMessage(""))}
                 placeholder="Type a message or ask AI..."
                 className="w-full bg-[#121212] border-white/5 border rounded-xl py-3 pl-4 pr-12 text-sm focus:border-indigo-500/50 outline-none transition-all placeholder:text-zinc-700"
               />
@@ -217,6 +228,15 @@ export default function MeetingRoom() {
             </button>
 
             <ControlButton icon={Users2} label="Peers" indicator="2" />
+            
+            <ControlButton 
+              active={isAutoPilot} 
+              icon={Brain} 
+              onClick={toggleAutoPilot} 
+              label="Co-Pilot"
+              variant={isAutoPilot ? "active" : "default"}
+            />
+
             <div className="w-[1px] h-8 bg-white/5 mx-2" />
             <ControlButton 
               active={false} 
@@ -233,7 +253,15 @@ export default function MeetingRoom() {
 
 // Subcomponents
 
-function VideoCard({ name, stream, isMe, isMicOn = true, isCamOn = true }: any) {
+interface VideoCardProps {
+  name: string;
+  stream?: MediaStream;
+  isMe?: boolean;
+  isMicOn?: boolean;
+  isCamOn?: boolean;
+}
+
+function VideoCard({ name, stream, isMe, isMicOn = true, isCamOn = true }: VideoCardProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -274,21 +302,42 @@ function VideoCard({ name, stream, isMe, isMicOn = true, isCamOn = true }: any) 
   );
 }
 
-function AICard({ status }: { status: "idle" | "thinking" }) {
+function AICard({ status, isListening, isAwaitingQuery, isAutoPilot }: { 
+  status: "idle" | "thinking", 
+  isListening: boolean,
+  isAwaitingQuery: boolean,
+  isAutoPilot: boolean
+}) {
+  const label = status === "thinking" 
+    ? "thinking" 
+    : isAutoPilot 
+      ? "auto-pilot active"
+      : isAwaitingQuery 
+        ? "awaiting query" 
+        : isListening 
+          ? "listening" 
+          : "offline";
+
   return (
-    <div className="relative rounded-3xl overflow-hidden bg-gradient-to-br from-indigo-950/20 via-zinc-900 to-zinc-900 border border-indigo-500/20 shadow-2xl aspect-video flex flex-col items-center justify-center transition-all">
+    <div className={cn(
+      "relative rounded-3xl overflow-hidden bg-gradient-to-br from-indigo-950/20 via-zinc-900 to-zinc-900 border shadow-2xl aspect-video flex flex-col items-center justify-center transition-all",
+      status === "thinking" || isAwaitingQuery || isAutoPilot ? "border-indigo-500/40" : "border-indigo-500/10"
+    )}>
        <div className={cn(
          "absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(79,70,229,0.15)_0%,transparent_70%)]",
-         status === "thinking" && "animate-pulse"
+         (status === "thinking" || isAwaitingQuery || isAutoPilot) && "animate-pulse"
        )} />
        
        <div className={cn(
          "w-28 h-28 rounded-full flex items-center justify-center transition-all duration-500 relative",
-         status === "thinking" ? "bg-indigo-600 shadow-[0_0_40px_rgba(79,70,229,0.4)] ai-pulse" : "bg-zinc-800 border border-indigo-500/30"
+         status === "thinking" ? "bg-indigo-600 shadow-[0_0_40px_rgba(79,70,229,0.4)] ai-pulse" : 
+         isAutoPilot ? "bg-indigo-600/80 border border-indigo-400 shadow-[0_0_25px_rgba(79,70,229,0.3)] animate-pulse" :
+         isAwaitingQuery ? "bg-indigo-500/40 border border-indigo-400 shadow-[0_0_20px_rgba(79,70,229,0.2)]" :
+         "bg-zinc-800 border border-indigo-500/30"
        )}>
           <Brain className={cn(
             "w-12 h-12 transition-all",
-            status === "thinking" ? "text-white" : "text-indigo-400"
+            status === "thinking" || isAwaitingQuery || isAutoPilot ? "text-white" : "text-indigo-400"
           )} />
        </div>
 
@@ -296,30 +345,35 @@ function AICard({ status }: { status: "idle" | "thinking" }) {
           <div className="flex flex-col items-center gap-2">
             <div className={cn(
               "px-3 py-1 rounded-full border text-[9px] font-bold uppercase tracking-widest flex items-center gap-1.5 transition-colors",
-              status === "thinking" ? "bg-indigo-500/20 border-indigo-500/40 text-indigo-300" : "bg-zinc-800 border-white/5 text-zinc-500"
+              status === "thinking" || isAwaitingQuery || isAutoPilot ? "bg-indigo-500/20 border-indigo-500/40 text-indigo-300" : "bg-zinc-800 border-white/5 text-zinc-500"
             )}>
               <div className={cn(
                 "w-1.5 h-1.5 rounded-full",
-                status === "thinking" ? "bg-indigo-400 shadow-[0_0_8px_rgba(129,140,248,0.8)]" : "bg-zinc-600"
+                status === "thinking" ? "bg-indigo-400 shadow-[0_0_8px_rgba(129,140,248,0.8)]" : 
+                isAutoPilot ? "bg-indigo-400 animate-bounce" :
+                isAwaitingQuery ? "bg-indigo-300 animate-pulse" : "bg-zinc-600"
               )} />
-              Active Synapse
+              {isAutoPilot ? "Voice Co-Pilot Enabled" : "Active Synapse"}
             </div>
 
             <div className={cn(
               "px-4 py-1.5 rounded-xl border flex items-center gap-3 transition-all",
-              status === "thinking" ? "bg-indigo-500/20 border-indigo-500/30" : "bg-zinc-900/50 border-white/5"
+              status === "thinking" || isAwaitingQuery || isAutoPilot ? "bg-indigo-500/20 border-indigo-500/30" : "bg-zinc-900/50 border-white/5"
             )}>
                <span className={cn(
                  "text-xs font-bold uppercase tracking-[0.2em] transition-colors",
-                 status === "thinking" ? "text-indigo-200" : "text-zinc-600"
-               )}>{status === "thinking" ? "thinking" : "listening"}</span>
+                 status === "thinking" || isAwaitingQuery || isAutoPilot ? "text-indigo-200" : "text-zinc-600"
+               )}>{label}</span>
                
-               {status === "thinking" && (
+               {(status === "thinking" || isListening) && (
                  <div className="flex gap-1 items-center h-4">
                    {[1,2,3,4].map(i => (
                      <div 
                        key={i} 
-                       className="w-1 bg-indigo-400 rounded-full voice-wave"
+                       className={cn(
+                         "w-1 rounded-full voice-wave",
+                         status === "thinking" || isAutoPilot ? "bg-indigo-400" : "bg-indigo-500/40"
+                       )}
                        style={{ height: `${20 + Math.random() * 80}%`, animationDelay: `${i * 0.15}s` }}
                      />
                    ))}
@@ -331,7 +385,9 @@ function AICard({ status }: { status: "idle" | "thinking" }) {
           <div className="space-y-1">
              <h3 className="text-xl font-heading font-bold text-white">AI Co-Pilot</h3>
              <p className="max-w-[280px] text-zinc-500 text-[10px] uppercase leading-relaxed font-medium tracking-tight">
-               Ready to analyze and assist your workspace.
+               {isAutoPilot ? "I'm listening and will respond automatically." : 
+                isAwaitingQuery ? "I'm listening for your question..." : 
+                "Ready to analyze and assist your workspace."}
              </p>
           </div>
        </div>
@@ -345,7 +401,16 @@ function AICard({ status }: { status: "idle" | "thinking" }) {
   );
 }
 
-function ControlButton({ icon: Icon, active = true, onClick, label, variant = "default", indicator }: any) {
+interface ControlButtonProps {
+  icon: any;
+  active?: boolean;
+  onClick?: () => void;
+  label: string;
+  variant?: "default" | "danger" | "active";
+  indicator?: string | number;
+}
+
+function ControlButton({ icon: Icon, active = true, onClick, label, variant = "default", indicator }: ControlButtonProps) {
   return (
     <div className="flex flex-col items-center gap-1.5">
        <button 
@@ -354,9 +419,11 @@ function ControlButton({ icon: Icon, active = true, onClick, label, variant = "d
           "relative w-12 h-12 rounded-xl flex items-center justify-center transition-all synapse-btn border",
           variant === "danger" 
             ? "bg-red-500/10 border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white" 
-            : active 
-              ? "bg-[#121212] border-white/10 text-zinc-400 hover:border-white/20 hover:text-white" 
-              : "bg-zinc-800 border-white/5 text-zinc-600"
+            : variant === "active"
+              ? "bg-indigo-600 border-indigo-500 text-white shadow-[0_0_15px_rgba(79,70,229,0.4)]"
+              : active 
+                ? "bg-[#121212] border-white/10 text-zinc-400 hover:border-white/20 hover:text-white" 
+                : "bg-zinc-800 border-white/5 text-zinc-600"
         )}
       >
         <Icon className="w-5 h-5" />

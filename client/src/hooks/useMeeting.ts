@@ -24,14 +24,17 @@ interface MeetingHook {
   isMicOn: boolean;
   isCamOn: boolean;
   isListening: boolean;
+  isAwaitingQuery: boolean;
+  isAutoPilot: boolean;
   streams: Record<string, MediaStream>;
   toggleMic: () => void;
   toggleCam: () => void;
+  toggleAutoPilot: () => void;
   askAi: (msg: string) => void;
 }
 
-// ─── Keyword that triggers AI (say "Hey Synapse" to activate) ─────────────
-const WAKE_WORD = "hey synapse";
+// ─── Keywords that trigger AI ─────────────────────────────────────────────
+const WAKE_WORDS = ["hey synapse", "synapse", "hi synapse", "hey synapse", "ok synapse"];
 
 export function useMeeting(roomId: string, username: string, isAiMuted: boolean = false): MeetingHook {
   const [participants, setParticipants] = useState<Participant[]>([]);
@@ -40,6 +43,8 @@ export function useMeeting(roomId: string, username: string, isAiMuted: boolean 
   const [isMicOn, setIsMicOn] = useState(true);
   const [isCamOn, setIsCamOn] = useState(true);
   const [isListening, setIsListening] = useState(false);
+  const [isAwaitingQuery, setIsAwaitingQuery] = useState(false);
+  const [isAutoPilot, setIsAutoPilot] = useState(false);
   const [streams, setStreams] = useState<Record<string, MediaStream>>({});
   const [myId, setMyId] = useState<string>();
 
@@ -54,14 +59,22 @@ export function useMeeting(roomId: string, username: string, isAiMuted: boolean 
   const speak = useCallback((text: string) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window) || isAiMuted) return;
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
+    
+    // Filter out markdown/special characters for cleaner speech
+    const cleanText = text.replace(/[*_#`]/g, "");
+    
+    const utterance = new SpeechSynthesisUtterance(cleanText);
     const voices = window.speechSynthesis.getVoices();
-    const premiumVoice = voices.find(v =>
-      v.name.includes("Google") || v.name.includes("Natural") || v.name.includes("Premium")
+    
+    // Try to find a high quality natural voice
+    const premiumVoice = voices.find(v => 
+      (v.name.includes("Google") || v.name.includes("Natural") || v.name.includes("Premium")) && 
+      (v.lang.startsWith("en") || v.lang.startsWith("hi"))
     );
+    
     if (premiumVoice) utterance.voice = premiumVoice;
-    utterance.rate = 1.0;
-    utterance.pitch = 1.1;
+    utterance.rate = 1.05;
+    utterance.pitch = 1.0;
     window.speechSynthesis.speak(utterance);
   }, [isAiMuted]);
 
@@ -87,63 +100,84 @@ export function useMeeting(roomId: string, username: string, isAiMuted: boolean 
     }
 
     const recognition = new SpeechRecognition();
-    recognition.continuous = true;      // Keep listening continuously
-    recognition.interimResults = false; // Only fire on final results
-    recognition.lang = "en-US";
+    recognition.continuous = true;
+    recognition.interimResults = true; 
+    recognition.lang = "en-IN"; // Better for Hinglish / Indian accents
+    
     recognitionRef.current = recognition;
 
-    let awaitingQuery = false;   // true after wake word detected, waiting for follow-up
-    let queryBuffer = "";        // collects spoken words after wake word
+    let queryTimeout: any = null;
 
     recognition.onresult = (event: any) => {
       const results = event.results;
       for (let i = event.resultIndex; i < results.length; i++) {
-        if (!results[i].isFinal) continue;
         const transcript = results[i][0].transcript.trim().toLowerCase();
-
-        if (!awaitingQuery) {
-          // Check for wake word
-          if (transcript.includes(WAKE_WORD)) {
-            awaitingQuery = true;
-            queryBuffer = transcript.replace(WAKE_WORD, "").trim();
-            // If query came in the same sentence as the wake word, fire immediately
-            if (queryBuffer.length > 3) {
-              askAi(queryBuffer);
-              awaitingQuery = false;
-              queryBuffer = "";
+        
+        if (results[i].isFinal) {
+          console.log("🎤 Final Transcript:", transcript);
+          
+          if (isAutoPilot) {
+            // In AutoPilot, send everything longer than 10 chars
+            if (transcript.length > 10) {
+              askAi(transcript);
             }
+            continue;
           }
-        } else {
-          // We already heard the wake word, this sentence is the query
-          queryBuffer = transcript;
-          if (queryBuffer.length > 3) {
-            askAi(queryBuffer);
-            awaitingQuery = false;
-            queryBuffer = "";
+
+          const detectedWakeWord = WAKE_WORDS.find(word => transcript.includes(word));
+
+          if (detectedWakeWord) {
+            const query = transcript.split(detectedWakeWord)[1]?.trim();
+            if (query && query.length > 2) {
+              askAi(query);
+              setIsAwaitingQuery(false);
+            } else {
+              setIsAwaitingQuery(true);
+              // Reset waiting status after 5 seconds of silence
+              if (queryTimeout) clearTimeout(queryTimeout);
+              queryTimeout = setTimeout(() => { setIsAwaitingQuery(false); }, 5000);
+            }
+          } else if (isAwaitingQuery) { // Check state
+            if (transcript.length > 2) {
+              askAi(transcript);
+              setIsAwaitingQuery(false);
+              if (queryTimeout) clearTimeout(queryTimeout);
+            }
           }
         }
       }
     };
 
-    recognition.onstart = () => setIsListening(true);
+    recognition.onstart = () => {
+      console.log("🎙️ Voice Assistant Active");
+      setIsListening(true);
+    };
+
     recognition.onend = () => {
       setIsListening(false);
-      // Auto-restart if mic is still on (keeps listening persistently)
+      // Auto-restart if mic is still on
       if (myStreamRef.current?.getAudioTracks()[0]?.enabled) {
         try { recognition.start(); } catch (_) {}
       }
     };
+
     recognition.onerror = (e: any) => {
       if (e.error !== "no-speech" && e.error !== "aborted") {
-        console.warn("Speech recognition error:", e.error);
+        console.error("Speech recognition error:", e.error);
       }
     };
 
     // Start listening
-    try { recognition.start(); } catch (_) {}
+    const startRecognition = () => {
+      try { recognition.start(); } catch (_) {}
+    };
+
+    // Trigger start
+    startRecognition();
 
     return () => {
-      recognition.onend = null; // prevent auto-restart on cleanup
+      if (queryTimeout) clearTimeout(queryTimeout);
+      recognition.onend = null;
       recognition.stop();
     };
   }, [askAi]);
@@ -235,6 +269,12 @@ export function useMeeting(roomId: string, username: string, isAiMuted: boolean 
     }
   };
 
+  const toggleAutoPilot = () => {
+    setIsAutoPilot(prev => !prev);
+    // Reset states
+    setIsAwaitingQuery(false);
+  };
+
   const toggleCam = () => {
     const videoTrack = myStreamRef.current?.getVideoTracks()[0];
     if (videoTrack) {
@@ -251,9 +291,12 @@ export function useMeeting(roomId: string, username: string, isAiMuted: boolean 
     isMicOn,
     isCamOn,
     isListening,
+    isAwaitingQuery,
+    isAutoPilot,
     streams,
     toggleMic,
     toggleCam,
+    toggleAutoPilot,
     askAi
   };
 }
