@@ -169,13 +169,14 @@ export default function MeetingPage() {
               <input
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && (askAi(message), setMessage(""))}
+                onKeyDown={(e) => e.key === 'Enter' && message.trim() && (askAi(message), setMessage(""))}
                 placeholder="Type a message or ask AI..."
                 className="w-full bg-[#121212] border-white/5 border rounded-xl md:rounded-2xl py-3 md:py-4 pl-5 md:pl-6 pr-12 md:pr-14 text-xs md:text-sm focus:border-indigo-500/50 outline-none transition-all placeholder:text-zinc-800 text-white"
               />
               <button
-                onClick={() => (askAi(message), setMessage(""))}
-                className="absolute right-2 md:right-3 top-1/2 -translate-y-1/2 p-2 md:p-2.5 rounded-lg md:rounded-xl text-zinc-600 transition-all group-focus-within:text-indigo-400 hover:bg-indigo-500/10"
+                onClick={() => message.trim() && (askAi(message), setMessage(""))}
+                disabled={!message.trim()}
+                className="absolute right-2 md:right-3 top-1/2 -translate-y-1/2 p-2 md:p-2.5 rounded-lg md:rounded-xl text-zinc-600 transition-all group-focus-within:text-indigo-400 hover:bg-indigo-500/10 disabled:opacity-50"
               >
                 <Send className="w-4 h-4 md:w-5 md:h-5" />
               </button>
