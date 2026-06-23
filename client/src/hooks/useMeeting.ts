@@ -107,6 +107,7 @@ export function useMeeting(roomId: string, username: string, isAiMuted: boolean 
     recognitionRef.current = recognition;
 
     let queryTimeout: any = null;
+    let isAutoPilotRef = isAutoPilot;
 
     recognition.onresult = (event: any) => {
       const results = event.results;
@@ -116,7 +117,7 @@ export function useMeeting(roomId: string, username: string, isAiMuted: boolean 
         if (results[i].isFinal) {
           console.log("🎤 Final Transcript:", transcript);
           
-          if (isAutoPilot) {
+          if (isAutoPilotRef) {
             // In AutoPilot, send everything longer than 10 chars
             if (transcript.length > 10) {
               askAi(transcript);
@@ -136,12 +137,6 @@ export function useMeeting(roomId: string, username: string, isAiMuted: boolean 
               // Reset waiting status after 5 seconds of silence
               if (queryTimeout) clearTimeout(queryTimeout);
               queryTimeout = setTimeout(() => { setIsAwaitingQuery(false); }, 5000);
-            }
-          } else if (isAwaitingQuery) { // Check state
-            if (transcript.length > 2) {
-              askAi(transcript);
-              setIsAwaitingQuery(false);
-              if (queryTimeout) clearTimeout(queryTimeout);
             }
           }
         }
@@ -180,7 +175,7 @@ export function useMeeting(roomId: string, username: string, isAiMuted: boolean 
       recognition.onend = null;
       recognition.stop();
     };
-  }, [askAi]);
+  }, [askAi, isAutoPilot]);
 
   // ─── WebRTC + Socket.io Setup ────────────────────────────────────────────
   useEffect(() => {

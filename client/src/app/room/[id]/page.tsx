@@ -20,13 +20,18 @@ export default function MeetingRoom() {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const user = sessionStorage.getItem("synapse_user");
-    if (!user) {
+    try {
+      const user = sessionStorage.getItem("synapse_user");
+      if (!user) {
+        router.push("/");
+        return;
+      }
+      const parsed = JSON.parse(user);
+      if (parsed.username) setUsername(parsed.username);
+    } catch (e) {
+      console.error("Error parsing user session:", e);
       router.push("/");
-      return;
     }
-    const parsed = JSON.parse(user);
-    if (parsed.username) setUsername(parsed.username);
   }, [router]);
 
   const { 
@@ -90,8 +95,9 @@ export default function MeetingRoom() {
             />
 
             {/* Other Participants */}
-            {participants.map(p => (
-                p.id !== username && // Simple check for now
+            {participants
+              .filter(p => p.id !== username)
+              .map(p => (
                 <VideoCard 
                   key={p.id} 
                   name={p.name} 
